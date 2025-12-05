@@ -89,9 +89,9 @@ def format_result(result: Dict) -> None:
             if len(result["matched_transactions"]) > 10:
                 print(f"  ... y {len(result['matched_transactions']) - 10} más")
     else:
-        # Mostrar transacciones sin reconciliar
+        # Mostrar transacciones sin conciliar
         print("\n" + "=" * 100)
-        print("DETALLE DE TRANSACCIONES SIN RECONCILIAR")
+        print("DETALLE DE TRANSACCIONES SIN CONCILIAR")
         print("=" * 100)
 
         format_transaction_list(result["unmatched_bank"], "BANCO")
