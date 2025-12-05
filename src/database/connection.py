@@ -46,18 +46,23 @@ class DatabaseConnection:
             return False
         return self.connection.is_connected()
 
-    def execute_query(self, query: str, params: tuple = None):
+    def execute_query(self, query: str, params: tuple = None, debug: bool = False):
         """
         Ejecuta una consulta a la base de datos
 
         Args:
             query: Consulta SQL
             params: Parámetros para la consulta preparada
+            debug: Si True, imprime la query y parámetros
 
         Returns:
             list: Resultados de la consulta
         """
         try:
+            if debug or self.config.APP_DEBUG:
+                print(f"\n[DEBUG] Query: {query}")
+                print(f"[DEBUG] Params: {params}\n")
+
             cursor = self.connection.cursor(dictionary=True)
             cursor.execute(query, params or ())
             results = cursor.fetchall()

@@ -21,20 +21,27 @@ Sistema de automatización de conciliación bancaria desarrollado con Python, si
 bank-reconciliation/
 ├── src/
 │   ├── __init__.py
-│   ├── main.py                 # Punto de entrada de la aplicación
 │   ├── config/
 │   │   ├── __init__.py
-│   │   └── settings.py         # Configuración centralizada
+│   │   └── settings.py             # Configuración centralizada
 │   ├── database/
 │   │   ├── __init__.py
-│   │   └── connection.py       # Manejo de conexión a MySQL
-│   └── services/
-│       └── (servicios futuros)
-├── .env                        # Variables de entorno (NO versionado)
-├── .env.example               # Plantilla de variables de entorno
-├── .gitignore                 # Exclusiones de git
-├── pyproject.toml             # Configuración de uv
-└── CLAUDE.md                  # Esta documentación
+│   │   ├── connection.py           # Conexión a MySQL
+│   │   └── queries.py              # Queries SQL optimizadas
+│   ├── reconciliation/
+│   │   ├── __init__.py
+│   │   ├── models.py               # Modelos de datos (dataclasses)
+│   │   ├── credit_reconciliation.py # Créditos vs Débitos
+│   │   └── debit_reconciliation.py  # Débitos vs Créditos
+│   ├── run_credit_reconciliation.py
+│   └── run_debit_reconciliation.py
+├── reconcile_credits.py            # Ejecutable: Conciliación de créditos
+├── reconcile_debits.py             # Ejecutable: Conciliación de débitos
+├── .env                            # Variables de entorno (NO versionado)
+├── .env.example                    # Plantilla de variables
+├── .gitignore
+├── pyproject.toml
+└── CLAUDE.md                       # Esta documentación
 ```
 
 ## Configuración Inicial
@@ -70,34 +77,77 @@ USE bank_reconciliation;
 
 ## Ejecución
 
-Para ejecutar la aplicación y verificar la conexión:
+### Conciliación de Créditos (Créditos Banco vs Débitos Contables)
 
 ```bash
-uv run src/main.py
+uv run reconcile_credits.py 2025 2
 ```
 
-Esto mostrará:
-- ✓ Conexión exitosa a la base de datos (con detalles)
-- ✗ Error si no se puede conectar
+**Uso:**
+```bash
+uv run reconcile_credits.py <año> <mes>
+```
+
+**Ejemplo:**
+```bash
+uv run reconcile_credits.py 2025 2    # Febrero 2025
+```
+
+### Conciliación de Débitos (Débitos Banco vs Créditos Contables)
+
+```bash
+uv run reconcile_debits.py 2025 2
+```
+
+**Uso:**
+```bash
+uv run reconcile_debits.py <año> <mes>
+```
+
+**Ejemplo:**
+```bash
+uv run reconcile_debits.py 2025 2     # Febrero 2025
+```
+
+## Conceptos de Conciliación Bancaria
+
+### 1. Conciliación de Créditos
+- **Lado Banco:** Créditos (ingresos)
+- **Lado Contable:** Débitos en cuentas bancarias
+- **Fórmula:** Créditos Banco = Débitos Contables
+
+### 2. Conciliación de Débitos
+- **Lado Banco:** Débitos (egresos)
+- **Lado Contable:** Créditos en cuentas bancarias
+- **Fórmula:** Débitos Banco = Créditos Contables
 
 ## Arquitectura y Principios
 
-### Config (src/config/settings.py)
-- **Responsabilidad única**: Gestionar configuración
-- **Patrón**: Centralización de variables
-- Carga automática de `.env`
+### Modelos (src/reconciliation/models.py)
+Dataclasses para tipado fuerte:
+- `BankReconciliationResult`: Resultado por banco
+- `ReconciliationSummary`: Resumen general
 
-### Database (src/database/connection.py)
-- **Responsabilidad única**: Manejar conexión a BD
-- **Métodos principales**:
-  - `connect()`: Establece conexión
-  - `disconnect()`: Cierra conexión
-  - `is_connected()`: Verifica estado
-  - `execute_query()`: Ejecuta consultas preparadas
+### Base de Datos (src/database/)
+- **connection.py**: Manejo de conexión MySQL
+- **queries.py**: Queries SQL optimizadas y mapeo de bancos
 
-### Main (src/main.py)
-- Orquesta el flujo de la aplicación
-- Punto de entrada simple y clara
+### Módulos de Conciliación (src/reconciliation/)
+- **credit_reconciliation.py**: Créditos vs Débitos
+  - `get_bank_credits()`: Obtiene créditos del banco
+  - `get_journal_debits()`: Obtiene débitos contables
+  - `reconcile()`: Compara ambos lados
+  - `get_summary()`: Resumen ejecutivo
+
+- **debit_reconciliation.py**: Débitos vs Créditos
+  - `get_bank_debits()`: Obtiene débitos del banco
+  - `get_journal_credits()`: Obtiene créditos contables
+  - `reconcile()`: Compara ambos lados
+  - `get_summary()`: Resumen ejecutivo
+
+### Ejecutables (src/run_*.py)
+- `run_credit_reconciliation.py`: Lógica de ejecución
+- `run_debit_reconciliation.py`: Lógica de ejecución
 
 ## Principios Aplicados
 
@@ -134,13 +184,33 @@ Esto mostrará:
 - `main.py` depende de abstracciones (`DatabaseConnection`)
 - No está acoplado a detalles de implementación
 
+## Características Implementadas
+
+✓ Dos módulos de conciliación independientes
+✓ Créditos vs Débitos y Débitos vs Créditos
+✓ Soporte para 5 bancos simultáneamente
+✓ Consultas SQL optimizadas (GROUP BY, índices)
+✓ Modelos con dataclasses para tipado fuerte
+✓ Resumen ejecutivo con métricas generales
+✓ Detalles por banco con diferencias
+✓ Búsqueda flexible por año y mes
+✓ PEP 8 y buenas prácticas Python
+
+## Estructura de Código
+
+- **Separación de responsabilidades**: Cada módulo una tarea específica
+- **Reutilizable**: Clases sin dependencia del main
+- **Tipo-safe**: Dataclasses para modelos
+- **Testeable**: Fácil de testear cada componente
+
 ## Próximos Pasos
 
-1. **Crear modelos de datos**: Entidades para transacciones, cuentas, etc.
-2. **Implementar servicios**: Lógica de conciliación
-3. **Agregar repositorios**: Acceso a datos para cada entidad
-4. **Crear CLI o API**: Interfaz de usuario
-5. **Tests unitarios**: Cobertura de pruebas
+1. **Tests unitarios**: Pruebas para cada módulo
+2. **Auditoría detallada**: Transacciones individuales sin reconciliar
+3. **Exportar reportes**: JSON, CSV, PDF
+4. **API REST**: FastAPI con endpoints
+5. **Alertas**: Notificaciones automáticas
+6. **Histórico**: Guardar reconciliaciones pasadas
 
 ## Notas Importantes
 
