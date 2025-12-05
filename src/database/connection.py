@@ -59,10 +59,6 @@ class DatabaseConnection:
             list: Resultados de la consulta
         """
         try:
-            if debug or self.config.APP_DEBUG:
-                print(f"\n[DEBUG] Query: {query}")
-                print(f"[DEBUG] Params: {params}\n")
-
             cursor = self.connection.cursor(dictionary=True)
             cursor.execute(query, params or ())
             results = cursor.fetchall()

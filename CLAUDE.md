@@ -77,36 +77,99 @@ USE bank_reconciliation;
 
 ## Ejecución
 
-### Conciliación de Créditos (Créditos Banco vs Débitos Contables)
+### 1. Conciliación de Créditos (Créditos Banco vs Débitos Contables)
 
+**Resumen general por banco:**
 ```bash
 uv run reconcile_credits.py 2025 2
 ```
 
-**Uso:**
-```bash
-uv run reconcile_credits.py <año> <mes>
-```
+**Parámetros:**
+- `2025` = año
+- `2` = mes (1-12)
 
 **Ejemplo:**
 ```bash
 uv run reconcile_credits.py 2025 2    # Febrero 2025
 ```
 
-### Conciliación de Débitos (Débitos Banco vs Créditos Contables)
+**Salida:** Resumen por banco sin reporte CSV
 
+---
+
+### 2. Conciliación de Débitos (Débitos Banco vs Créditos Contables)
+
+**Resumen general por banco:**
 ```bash
 uv run reconcile_debits.py 2025 2
 ```
 
-**Uso:**
-```bash
-uv run reconcile_debits.py <año> <mes>
-```
+**Parámetros:**
+- `2025` = año
+- `2` = mes (1-12)
 
 **Ejemplo:**
 ```bash
-uv run reconcile_debits.py 2025 2     # Febrero 2025
+uv run reconcile_debits.py 2025 2    # Febrero 2025
+```
+
+**Salida:** Resumen por banco sin reporte CSV
+
+---
+
+### 3. Conciliación Detallada con Matching (Reporte CSV Lado a Lado)
+
+**Reporte detallado con matching automático de transacciones por banco:**
+```bash
+uv run src/run_transaction_reconciliation.py 2025 3 1
+```
+
+**Parámetros:**
+- `2025` = año
+- `3` = mes (1-12)
+- `1` = bank_id (ID del banco: 1, 2, 3, 4, etc.)
+
+**Ejemplos:**
+```bash
+uv run src/run_transaction_reconciliation.py 2025 3 1    # Marzo 2025, Banco 1
+uv run src/run_transaction_reconciliation.py 2025 2 2    # Febrero 2025, Banco 2
+uv run src/run_transaction_reconciliation.py 2025 12 3   # Diciembre 2025, Banco 3
+```
+
+**Salida:**
+- Resumen de conciliación por banco
+- **Reporte CSV:** `lado_a_lado_YYYYMM_bancoN.csv` en carpeta `reports/`
+- Detalles de transacciones:
+  - **MATCH EXACTO:** Débito banco = Crédito contable (mismo día, monto exacto)
+  - **MATCH SUMA:** Múltiples débitos banco suman un crédito contable
+  - **MATCH MONTO:** Mismo monto en diferentes días
+  - **TRANSACCIONES SIN RECONCILIAR:** Banco vs Contabilidad (diferencias)
+
+**Características:**
+- Detecta y excluye transacciones neteadas (débito + devolución = 0 mismo día)
+- Matching automático de múltiples criterios
+- Reportes CSV con lado a lado para análisis visual
+- Muestra todas las transacciones sin conciliar para auditoría
+
+**Reporte CSV incluye:**
+```
+REPORTE DE CONCILIACIÓN LADO A LADO
+Período: 2025-03
+Banco ID: 1 - Cuenta: 1120002
+Fecha Generación: YYYY-MM-DD HH:MM:SS
+
+RESUMEN GENERAL
+Total Débitos Banco: $X,XXX.XX
+Total Créditos Contables: $X,XXX.XX
+Diferencia: $X,XXX.XX
+Estado: ✓ RECONCILIADO / ✗ NO RECONCILIADO
+Matches realizados: N
+
+TRANSACCIONES RECONCILIADAS
+[Detalle de cada match con transacciones de banco y contabilidad]
+
+TRANSACCIONES SIN RECONCILIAR
+[Banco | Contabilidad - Diferencias encontradas]
 ```
 
 ## Conceptos de Conciliación Bancaria
@@ -186,14 +249,25 @@ Dataclasses para tipado fuerte:
 
 ## Características Implementadas
 
-✓ Dos módulos de conciliación independientes
+✓ Tres módulos de conciliación:
+  - Conciliación de Créditos (resumen)
+  - Conciliación de Débitos (resumen)
+  - Conciliación Detallada (matching con CSV)
 ✓ Créditos vs Débitos y Débitos vs Créditos
-✓ Soporte para 5 bancos simultáneamente
+✓ Soporte para múltiples bancos
 ✓ Consultas SQL optimizadas (GROUP BY, índices)
 ✓ Modelos con dataclasses para tipado fuerte
 ✓ Resumen ejecutivo con métricas generales
 ✓ Detalles por banco con diferencias
-✓ Búsqueda flexible por año y mes
+✓ **Filtrado de transacciones neteadas** (débito + devolución = 0)
+✓ Matching automático de múltiples criterios:
+  - Match exacto (mismo día, monto igual)
+  - Match por suma (múltiples débitos = un crédito)
+  - Match por monto (mismo monto, días diferentes)
+  - Match aproximado (rango 95-105%)
+✓ Reportes CSV lado a lado para análisis visual
+✓ Auditoría completa de transacciones sin conciliar
+✓ Búsqueda flexible por año, mes y banco
 ✓ PEP 8 y buenas prácticas Python
 
 ## Estructura de Código
