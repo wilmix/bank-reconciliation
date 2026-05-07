@@ -192,6 +192,121 @@ class TransactionReconciliation:
             for row in results
         ]
 
+    def get_bank_debits_full(
+        self, year: int, month: int, bank_id: int
+    ) -> List[BankTransaction]:
+        """Obtiene TODOS los débitos bancarios (incluye cheques y neteadas)"""
+        query = """
+        SELECT
+            bt.id,
+            bt.bank_id,
+            bt.transaction_date,
+            bt.transaction_code,
+            bt.description,
+            bt.debit_amount,
+            bt.check_number
+        FROM
+            bank_transactions bt
+        WHERE
+            YEAR(bt.transaction_date) = %s
+            AND MONTH(bt.transaction_date) = %s
+            AND bt.bank_id = %s
+            AND bt.debit_amount > 0
+        ORDER BY bt.transaction_date, bt.debit_amount DESC
+        """
+        results = self.db.execute_query(query, (year, month, bank_id))
+        return [
+            BankTransaction(
+                id=row["id"],
+                bank_id=row["bank_id"],
+                transaction_date=row["transaction_date"],
+                transaction_code=row["transaction_code"],
+                description=row["description"],
+                debit_amount=float(row["debit_amount"]),
+            )
+            for row in results
+        ]
+
+    def get_journal_credits_full(
+        self, year: int, month: int, account_code: int
+    ) -> List[JournalTransaction]:
+        """Obtiene TODOS los créditos contables (incluye cheques)"""
+        query = """
+        SELECT
+            j.id as journal_id,
+            j.number as journal_number,
+            jd.account_code,
+            j.payment_method,
+            j.date as journal_date,
+            jd.reference,
+            jd.note,
+            jd.credit
+        FROM
+            journal_details jd
+            INNER JOIN journals j ON j.id = jd.journal_id
+        WHERE
+            YEAR(j.date) = %s
+            AND MONTH(j.date) = %s
+            AND jd.account_code = %s
+            AND jd.credit > 0
+        ORDER BY j.date, jd.credit DESC
+        """
+        results = self.db.execute_query(query, (year, month, str(account_code)))
+        return [
+            JournalTransaction(
+                journal_id=row["journal_id"],
+                journal_number=row["journal_number"],
+                account_code=int(row["account_code"]),
+                payment_method=row["payment_method"],
+                journal_date=row["journal_date"],
+                reference=row["reference"] or "",
+                note=row["note"] or "",
+                credit_amount=float(row["credit"]),
+            )
+            for row in results
+        ]
+
+    def reconcile_by_bank_full(
+        self, year: int, month: int, bank_id: int
+    ) -> dict:
+        """
+        Reconcilia un banco usando TODAS las transacciones (cheques + neteadas incluidos).
+        Útil para ver la diferencia detallada contra el resumen total.
+        """
+        account_code = BANK_ACCOUNT_MAP.get(bank_id)
+        if not account_code:
+            return {"success": False, "error": f"Banco {bank_id} no configurado"}
+
+        bank_txs = self.get_bank_debits_full(year, month, bank_id)
+        journal_txs = self.get_journal_credits_full(year, month, account_code)
+
+        total_bank = sum(tx.debit_amount for tx in bank_txs)
+        total_journal = sum(tx.credit_amount for tx in journal_txs)
+        difference = total_bank - total_journal
+
+        unmatched_bank, unmatched_journal, matches = self.match_transactions(
+            bank_txs, journal_txs
+        )
+
+        return {
+            "success": True,
+            "bank_id": bank_id,
+            "account_code": account_code,
+            "period": f"{year}-{month:02d}",
+            "summary": {
+                "total_bank_debits": total_bank,
+                "total_journal_credits": total_journal,
+                "difference": difference,
+                "is_balanced": abs(difference) < 0.01,
+                "bank_transaction_count": len(bank_txs),
+                "journal_transaction_count": len(journal_txs),
+                "matched_count": len(matches),
+            },
+            "matched_transactions": matches,
+            "unmatched_bank": unmatched_bank,
+            "unmatched_journal": unmatched_journal,
+        }
+
     def match_transactions(
         self,
         bank_transactions: List[BankTransaction],
@@ -226,7 +341,10 @@ class TransactionReconciliation:
                         {
                             "type": "EXACTO",
                             "bank_date": bank_tx.transaction_date,
+                            "bank_code": bank_tx.transaction_code,
                             "journal_date": journal_tx.journal_date,
+                            "journal_id": journal_tx.journal_id,
+                            "journal_number": journal_tx.journal_number,
                             "amount": bank_tx.debit_amount,
                         }
                     )
@@ -268,7 +386,10 @@ class TransactionReconciliation:
                                     "type": "SUMA",
                                     "bank_transactions_count": len(combo),
                                     "bank_date": journal_tx.journal_date,
+                                    "bank_codes": [tx.transaction_code for tx in combo],
                                     "journal_date": journal_tx.journal_date,
+                                    "journal_id": journal_tx.journal_id,
+                                    "journal_number": journal_tx.journal_number,
                                     "amount": journal_tx.credit_amount,
                                     "bank_amounts": [tx.debit_amount for tx in combo],
                                 }
@@ -289,7 +410,10 @@ class TransactionReconciliation:
                         {
                             "type": "MONTO",
                             "bank_date": bank_tx.transaction_date,
+                            "bank_code": bank_tx.transaction_code,
                             "journal_date": journal_tx.journal_date,
+                            "journal_id": journal_tx.journal_id,
+                            "journal_number": journal_tx.journal_number,
                             "amount": bank_tx.debit_amount,
                             "days_diff": (
                                 journal_tx.journal_date - bank_tx.transaction_date

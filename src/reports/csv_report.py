@@ -55,9 +55,9 @@ class ReconciliationReportGenerator:
             # Resumen
             summary = result["summary"]
             writer.writerow(["RESUMEN"])
-            writer.writerow(["Total Débitos Banco", f"${summary['total_bank_debits']:,.2f}"])
-            writer.writerow(["Total Créditos Contables", f"${summary['total_journal_credits']:,.2f}"])
-            writer.writerow(["Diferencia", f"${summary['difference']:,.2f}"])
+            writer.writerow(["Total Débitos Banco", f"{summary['total_bank_debits']:.2f}"])
+            writer.writerow(["Total Créditos Contables", f"{summary['total_journal_credits']:.2f}"])
+            writer.writerow(["Diferencia", f"{summary['difference']:.2f}"])
             writer.writerow(["Estado", "RECONCILIADO" if summary["is_balanced"] else "NO RECONCILIADO"])
             writer.writerow([])
 
@@ -65,54 +65,54 @@ class ReconciliationReportGenerator:
             writer.writerow(["TRANSACCIONES RECONCILIADAS"])
             writer.writerow([
                 "Tipo Match",
-                "Fecha",
+                "Fecha Banco",
+                "Fecha Journal",
+                "Nº Comprobante",
+                "Referencia Banco",
                 "Monto",
-                "Transacciones Banco (Códigos)",
-                "Transacciones Banco (Montos)",
-                "Journal ID(s)",
+                "Montos Individuales Banco",
             ])
 
             for match in result["matched_transactions"]:
+                journal_number = match.get("journal_number", "")
                 if match["type"] == "EXACTO":
                     writer.writerow([
                         "EXACTO",
                         match["bank_date"],
-                        f"${match['amount']:,.2f}",
-                        "-",
-                        f"${match['amount']:,.2f}",
-                        "-",
+                        match["journal_date"],
+                        journal_number,
+                        match.get("bank_code", ""),
+                        f"{match['amount']:.2f}",
+                        "",
                     ])
                 elif match["type"] == "SUMA":
-                    amounts_str = " + ".join([f"${x:,.2f}" for x in match["bank_amounts"]])
+                    amounts_str = " + ".join([f"{x:.2f}" for x in match["bank_amounts"]])
+                    codes_str = " + ".join(match.get("bank_codes", []))
                     writer.writerow([
                         "SUMA",
                         match["bank_date"],
-                        f"${match['amount']:,.2f}",
-                        f"{match['bank_transactions_count']} transacciones",
+                        match["journal_date"],
+                        journal_number,
+                        codes_str,
+                        f"{match['amount']:.2f}",
                         amounts_str,
-                        "-",
                     ])
                 elif match["type"] == "MONTO":
                     writer.writerow([
-                        "MONTO EXACTO",
+                        "MONTO",
                         match["bank_date"],
-                        f"${match['amount']:,.2f}",
-                        "-",
-                        f"${match['amount']:,.2f}",
-                        f"Días diff: {match.get('days_diff', 0)}",
+                        match["journal_date"],
+                        journal_number,
+                        match.get("bank_code", ""),
+                        f"{match['amount']:.2f}",
+                        "",
                     ])
 
             writer.writerow([])
 
             # Transacciones sin reconciliar - Banco
             writer.writerow(["TRANSACCIONES BANCO SIN RECONCILIAR"])
-            writer.writerow([
-                "ID",
-                "Fecha",
-                "Código",
-                "Descripción",
-                "Monto",
-            ])
+            writer.writerow(["ID", "Fecha", "Código", "Descripción", "Monto"])
 
             for tx in result["unmatched_bank"]:
                 writer.writerow([
@@ -120,22 +120,14 @@ class ReconciliationReportGenerator:
                     tx.transaction_date,
                     tx.transaction_code,
                     tx.description[:50],
-                    f"${tx.debit_amount:,.2f}",
+                    f"{tx.debit_amount:.2f}",
                 ])
 
             writer.writerow([])
 
             # Transacciones sin reconciliar - Contabilidad
             writer.writerow(["TRANSACCIONES CONTABILIDAD SIN RECONCILIAR"])
-            writer.writerow([
-                "Journal ID",
-                "Número",
-                "Fecha",
-                "Referencia",
-                "Nota",
-                "Método Pago",
-                "Monto",
-            ])
+            writer.writerow(["Journal ID", "Número", "Fecha", "Referencia", "Nota", "Método Pago", "Monto"])
 
             for tx in result["unmatched_journal"]:
                 writer.writerow([
@@ -145,7 +137,7 @@ class ReconciliationReportGenerator:
                     tx.reference,
                     tx.note[:50],
                     tx.payment_method,
-                    f"${tx.credit_amount:,.2f}",
+                    f"{tx.credit_amount:.2f}",
                 ])
 
         return str(filename)
